@@ -128,14 +128,25 @@ Module.register("MMM-HA-SAJ", {
 		g.appendChild(this.el("div", "hasaj-home",
 			`<div class="hasaj-icon">${this.img("home")}</div><div class="hasaj-val">${this.kW(v.loadPower)}</div>`));
 
+		// Export that comes from the battery (e.g. a VPP event): the export beyond the solar surplus,
+		// assuming the sun feeds the house first. Shown with a red arrow and a "from battery" line.
+		let batToGrid = 0;
+		if (v.gridPower < -idle && v.batteryPower > idle) {
+			const solarSurplus = Math.max(0, (v.pvPower || 0) - (v.loadPower || 0));
+			batToGrid = Math.min(v.batteryPower, Math.max(0, -v.gridPower - solarSurplus));
+		}
+		const fromBattery = batToGrid > idle;
+
 		let gridArrow = "arrow_none";
 		if (v.gridPower > idle) gridArrow = "arrow_left_red"; // importing
-		else if (v.gridPower < -idle) gridArrow = "arrow_right_green"; // exporting
+		else if (fromBattery) gridArrow = "arrow_right_red"; // exporting battery power
+		else if (v.gridPower < -idle) gridArrow = "arrow_right_green"; // exporting solar
 		g.appendChild(this.el("div", "hasaj-arrow-grid", `<div class="hasaj-icon">${this.img(gridArrow)}</div>`));
 
 		const gridW = v.gridPower !== null && Math.abs(v.gridPower) <= idle ? 0 : v.gridPower;
 		g.appendChild(this.el("div", "hasaj-grid",
-			`<div class="hasaj-icon">${this.img("grid")}</div><div class="hasaj-val">${this.kW(gridW)}</div>`));
+			`<div class="hasaj-icon">${this.img("grid")}</div><div class="hasaj-val">${this.kW(gridW)}</div>`
+			+ (fromBattery ? `<div class="hasaj-batgrid">${this.kW(batToGrid)}<br>from battery</div>` : "")));
 		return g;
 	},
 
