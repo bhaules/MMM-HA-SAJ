@@ -133,14 +133,14 @@ Module.register("MMM-HA-SAJ", {
 		else if (v.batteryPower < -idle) batArrow = "arrow_left_green"; // charging: home -> battery
 		g.appendChild(this.el("div", "hasaj-arrow-bat", `<div class="hasaj-icon">${this.img(batArrow)}</div>`));
 
-		// Charge target above the usual 80 % (hot day, calibration, cloudy tomorrow): amber note under the house
+		// Charge target above the usual 80 % (hot day, calibration, cloudy tomorrow): amber note under the house (no reason shown)
 		const target = v.chargeLimit !== null && v.chargeLimit >= 99
-			? `<div class="hasaj-target">Charging to ${this.fmt(v.chargeLimit, 0)} %${v.chargeReason ? "<br>" + v.chargeReason : ""}</div>` : "";
+			? `<div class="hasaj-target">Charging to ${this.fmt(v.chargeLimit, 0)} %</div>` : "";
 		g.appendChild(this.el("div", "hasaj-home",
 			`<div class="hasaj-icon">${this.img("home")}</div><div class="hasaj-val">${this.kW(v.loadPower)}</div>` + target));
 
 		// Export that comes from the battery (e.g. a VPP event): the export beyond the solar surplus,
-		// assuming the sun feeds the house first. Shown with a red arrow and a "from battery" line.
+		// assuming the sun feeds the house first. Shown with a red arrow (no figure; the VPP line says when it ends).
 		let batToGrid = 0;
 		if (v.gridPower < -idle && v.batteryPower > idle) {
 			const solarSurplus = Math.max(0, (v.pvPower || 0) - (v.loadPower || 0));
@@ -157,7 +157,6 @@ Module.register("MMM-HA-SAJ", {
 		const gridW = v.gridPower !== null && Math.abs(v.gridPower) <= idle ? 0 : v.gridPower;
 		g.appendChild(this.el("div", "hasaj-grid",
 			`<div class="hasaj-icon">${this.img("grid")}</div><div class="hasaj-val">${this.kW(gridW)}</div>`
-			+ (fromBattery ? `<div class="hasaj-batgrid">${this.kW(batToGrid)}<br>from battery</div>` : "")
 			+ this.vppDom(v.vpp)));
 		return g;
 	},
