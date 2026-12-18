@@ -16,7 +16,13 @@ Module.register("MMM-HA-SAJ", {
 			batChargeToday: "sensor.saj_battery_today_charge",
 			batDischargeToday: "sensor.saj_battery_today_discharge",
 			forecastToday: "sensor.solcast_pv_forecast_forecast_today",
-			forecastTomorrow: "sensor.solcast_pv_forecast_forecast_tomorrow"
+			forecastTomorrow: "sensor.solcast_pv_forecast_forecast_tomorrow",
+			// Battery charge target set by HA's battery automation (80 normal, 100 on special days) and why
+			chargeLimit: "input_number.battery_limit_set_by_ha",
+			hotDay: "input_boolean.battery_hot_day_charge_to_100",
+			hotDayMax: "sensor.doubleview_temp_max_0",
+			calibration: "input_boolean.equalization_charge_active",
+			calibrationPending: "input_boolean.equalization_pending"
 		},
 		invertBatteryPower: false,
 		invertGridPower: false,
@@ -125,8 +131,11 @@ Module.register("MMM-HA-SAJ", {
 		else if (v.batteryPower < -idle) batArrow = "arrow_left_green"; // charging: home -> battery
 		g.appendChild(this.el("div", "hasaj-arrow-bat", `<div class="hasaj-icon">${this.img(batArrow)}</div>`));
 
+		// Charge target above the usual 80 % (hot day, calibration, cloudy tomorrow): amber note under the house
+		const target = v.chargeLimit !== null && v.chargeLimit >= 99
+			? `<div class="hasaj-target">Charging to ${this.fmt(v.chargeLimit, 0)} %${v.chargeReason ? "<br>" + v.chargeReason : ""}</div>` : "";
 		g.appendChild(this.el("div", "hasaj-home",
-			`<div class="hasaj-icon">${this.img("home")}</div><div class="hasaj-val">${this.kW(v.loadPower)}</div>`));
+			`<div class="hasaj-icon">${this.img("home")}</div><div class="hasaj-val">${this.kW(v.loadPower)}</div>` + target));
 
 		// Export that comes from the battery (e.g. a VPP event): the export beyond the solar surplus,
 		// assuming the sun feeds the house first. Shown with a red arrow and a "from battery" line.

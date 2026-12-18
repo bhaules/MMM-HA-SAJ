@@ -107,10 +107,20 @@ module.exports = NodeHelper.create({
 	async updateLive () {
 		const e = this.config.entities;
 		const keys = ["pvPower", "loadPower", "batteryPower", "batterySoc", "gridPower",
-			"pvToday", "loadToday", "importToday", "exportToday", "batChargeToday", "batDischargeToday"];
-		const st = await this.haStates(keys.map((k) => e[k]));
+			"pvToday", "loadToday", "importToday", "exportToday", "batChargeToday", "batDischargeToday",
+			"chargeLimit", "hotDayMax", "forecastTomorrow"];
+		const flags = ["hotDay", "calibration", "calibrationPending"];
+		const st = await this.haStates(keys.concat(flags).map((k) => e[k]));
 		const v = {};
 		for (const k of keys) v[k] = e[k] && st[e[k]] ? num(st[e[k]].state) : null;
+		const on = (k) => !!(e[k] && st[e[k]] && st[e[k]].state === "on");
+		// Why the target is 100 % (same order as the battery automation's reasons)
+		const reasons = [];
+		if (on("hotDay")) reasons.push(v.hotDayMax !== null ? `hot day ${Math.round(v.hotDayMax)}\u00b0` : "hot day");
+		if (on("calibration") || on("calibrationPending")) reasons.push("weekly calibration");
+		const cloudyKwh = this.config.cloudyTomorrowKwh || 20; // the automation's cloudy_tomorrow_kwh
+		if (v.forecastTomorrow !== null && v.forecastTomorrow < cloudyKwh) reasons.push(`cloudy tomorrow (${Math.round(v.forecastTomorrow)} kWh)`);
+		v.chargeReason = reasons.join(", ");
 		if (this.config.invertBatteryPower && v.batteryPower !== null) v.batteryPower = -v.batteryPower;
 		if (this.config.invertGridPower && v.gridPower !== null) v.gridPower = -v.gridPower;
 		const pvState = st[e.pvPower];
