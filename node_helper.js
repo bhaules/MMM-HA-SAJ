@@ -10,7 +10,6 @@ const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
-const SajCloud = require("./saj_cloud");
 
 const CACHE_FILE = path.join(__dirname, ".saj-cloud-cache.json");
 const BUCKET_MS = 30 * 60 * 1000; // same as Solcast's detailedForecast periods
@@ -19,10 +18,9 @@ module.exports = NodeHelper.create({
 	start () {
 		this.config = null;
 		this.started = false;
-		this.state = { live: null, forecast: null, yesterday: null, sajToday: null, errors: {} };
+		this.state = { live: null, forecast: null, yesterday: null, errors: {} };
 		this.yesterdayKey = null;
-		this.saj = null;
-	},
+			},
 
 	socketNotificationReceived (notification, payload) {
 		if (notification !== "HA_SAJ_CONFIG") return;
@@ -33,12 +31,8 @@ module.exports = NodeHelper.create({
 		}
 		this.started = true;
 		this.config = payload;
-		if (payload.sajCloud && payload.sajCloud.username) {
-			this.saj = new SajCloud(payload.sajCloud);
-		}
 		this.loop("live", () => this.updateLive(), payload.updateInterval);
 		this.loop("forecast", () => this.updateForecast(), payload.forecastInterval);
-		if (this.saj) this.loop("saj", () => this.updateSaj(), payload.sajCloud.interval || 60 * 60 * 1000);
 	},
 
 	loop (name, fn, interval) {
@@ -110,7 +104,7 @@ module.exports = NodeHelper.create({
 			"pvToday", "loadToday", "importToday", "exportToday", "batChargeToday", "batDischargeToday",
 			"chargeLimit", "hotDayMax", "forecastTomorrow"];
 		const flags = ["hotDay", "calibration", "calibrationPending"];
-		const st = await this.haStates(keys.concat(flags).map((k) => e[k]));
+		const st = await this.haStates(keys.concat(flags, ["vppDispatch"]).map((k) => e[k]));
 		const v = {};
 		for (const k of keys) v[k] = e[k] && st[e[k]] ? num(st[e[k]].state) : null;
 		const on = (k) => !!(e[k] && st[e[k]] && st[e[k]].state === "on");
@@ -121,6 +115,11 @@ module.exports = NodeHelper.create({
 		const cloudyKwh = this.config.cloudyTomorrowKwh || 20; // the automation's cloudy_tomorrow_kwh
 		if (v.forecastTomorrow !== null && v.forecastTomorrow < cloudyKwh) reasons.push(`cloudy tomorrow (${Math.round(v.forecastTomorrow)} kWh)`);
 		v.chargeReason = reasons.join(", ");
+		// Synergy VPP event from the SAJ cloud (pyscript saj_cloud.py): active / upcoming, with times
+		const vpp = e.vppDispatch && st[e.vppDispatch];
+		v.vpp = vpp && (vpp.state === "active" || vpp.state === "upcoming")
+			? { state: vpp.state, start: Date.parse(vpp.attributes.start), end: Date.parse(vpp.attributes.end), exportW: vpp.attributes.export_w }
+			: null;
 		if (this.config.invertBatteryPower && v.batteryPower !== null) v.batteryPower = -v.batteryPower;
 		if (this.config.invertGridPower && v.gridPower !== null) v.gridPower = -v.gridPower;
 		const pvState = st[e.pvPower];
@@ -177,29 +176,25 @@ module.exports = NodeHelper.create({
 		const fv = (fh[e.forecastToday] || []).map((p) => p.v).filter((v) => v !== null);
 		const forecast = fv.length ? fv[0] : null;
 
-		const cache = readCache();
-		const sajY = cache[dayKey(yStart)];
-		// Only use the SAJ cloud figure if it was fetched after the sun went down.
-		const saj = sajY && sajY.hour >= this.config.sajFinalHour ? sajY.pv : null;
+		// SAJ's own figure for yesterday: HA's sensor from the pyscript saj_cloud.py (SAJ cloud, hourly 06-22).
+		// Only counts if it was fetched after the sun went down. Before 2026-12-18 the module polled SAJ
+		// itself and kept a cache file: still read as a fallback for those days.
+		let saj = null;
+		if (e.sajCloudToday) {
+			const finalAt = new Date(yStart);
+			finalAt.setHours(this.config.sajFinalHour, 0, 0, 0);
+			const sh = await this.haHistory([e.sajCloudToday], from, todayMidnight);
+			const pts = (sh[e.sajCloudToday] || []).filter((p) => p.v !== null);
+			const last = pts.length ? pts[pts.length - 1] : null;
+			if (last && last.t >= finalAt.getTime()) saj = last.v;
+		}
+		if (saj === null) {
+			const sajY = readCache()[dayKey(yStart)];
+			if (sajY && sajY.hour >= this.config.sajFinalHour) saj = sajY.pv;
+		}
 
 		this.state.yesterday = { day: dayKey(yStart), actual, forecast, saj };
 	},
-
-	/* ---------- SAJ cloud (daily comparison only) ---------- */
-
-	async updateSaj () {
-		const c = this.config.sajCloud;
-		const hour = new Date().getHours();
-		if (hour < (c.activeHoursStart ?? 6) || hour >= (c.activeHoursEnd ?? 22)) return;
-		const t = await this.saj.todayTotals();
-		const now = new Date();
-		const cache = readCache();
-		cache[dayKey(now)] = { ...t, hour, at: now.toISOString() };
-		// keep two weeks
-		for (const k of Object.keys(cache).sort().slice(0, -14)) delete cache[k];
-		writeCache(cache);
-		this.state.sajToday = { ...t, at: now.getTime() };
-	}
 });
 
 /* ---------- helpers ---------- */
@@ -248,12 +243,5 @@ function readCache () {
 	}
 }
 
-function writeCache (c) {
-	try {
-		fs.writeFileSync(CACHE_FILE, JSON.stringify(c, null, 1));
-	} catch (e) {
-		console.error(`[MMM-HA-SAJ] cannot write cache: ${e.message}`);
-	}
-}
 
 module.exports._test = { bucketAverage, dayKey };

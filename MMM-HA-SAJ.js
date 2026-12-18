@@ -22,7 +22,10 @@ Module.register("MMM-HA-SAJ", {
 			hotDay: "input_boolean.battery_hot_day_charge_to_100",
 			hotDayMax: "sensor.doubleview_temp_max_0",
 			calibration: "input_boolean.equalization_charge_active",
-			calibrationPending: "input_boolean.equalization_pending"
+			calibrationPending: "input_boolean.equalization_pending",
+			// From HA's pyscript saj_cloud.py (SAJ cloud): Synergy VPP event and SAJ's own daily totals
+			vppDispatch: "sensor.synergy_vpp_dispatch",
+			sajCloudToday: "sensor.saj_cloud_energy_today"
 		},
 		invertBatteryPower: false,
 		invertGridPower: false,
@@ -34,7 +37,6 @@ Module.register("MMM-HA-SAJ", {
 		showChart: true,
 		showComparison: true,
 		decimalSeparator: ".",
-		sajCloud: null, // { region, username, password, interval, activeHoursStart, activeHoursEnd }
 		sajFinalHour: 20 // SAJ cloud figure counts as the day's total if fetched at/after this hour
 	},
 
@@ -155,8 +157,17 @@ Module.register("MMM-HA-SAJ", {
 		const gridW = v.gridPower !== null && Math.abs(v.gridPower) <= idle ? 0 : v.gridPower;
 		g.appendChild(this.el("div", "hasaj-grid",
 			`<div class="hasaj-icon">${this.img("grid")}</div><div class="hasaj-val">${this.kW(gridW)}</div>`
-			+ (fromBattery ? `<div class="hasaj-batgrid">${this.kW(batToGrid)}<br>from battery</div>` : "")));
+			+ (fromBattery ? `<div class="hasaj-batgrid">${this.kW(batToGrid)}<br>from battery</div>` : "")
+			+ this.vppDom(v.vpp)));
 		return g;
+	},
+
+	// Synergy VPP event (SAJ cloud via HA): "VPP until 18:05" while on, "VPP 15:58-18:05" when announced ahead
+	vppDom (vpp) {
+		if (!vpp || isNaN(vpp.end)) return "";
+		const hm = (t) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+		if (vpp.state === "active") return `<div class="hasaj-vpp">VPP until ${hm(vpp.end)}</div>`;
+		return `<div class="hasaj-vpp hasaj-vpp-soon">VPP ${hm(vpp.start)}-${hm(vpp.end)}</div>`;
 	},
 
 	solarHeadDom (v, f) {

@@ -35,11 +35,6 @@ git clone https://github.com/bhaules/MMM-HA-SAJ.git
 		batteryCapacity: 20,              // kWh, 0 hides the kWh next to the battery %
 
 		// Optional: compare yesterday with the SAJ cloud (checked once an hour, 06:00-22:00)
-		sajCloud: {
-			region: "eu",                 // "eu" | "in" | "cn" (the domain of your SAJ portal)
-			username: "you@example.com",
-			password: "..."
-		}
 	}
 }
 ```
@@ -61,7 +56,6 @@ git clone https://github.com/bhaules/MMM-HA-SAJ.git
 | `showChart` | `true` | Solar curve + today/tomorrow line |
 | `showComparison` | `true` | "Yesterday ..." line |
 | `decimalSeparator` | `"."` | `","` for European style |
-| `sajCloud` | `null` | `{ region, username, password, interval (ms, default 1 h), activeHoursStart (6), activeHoursEnd (22) }` |
 | `sajFinalHour` | `20` | The SAJ cloud figure counts as the day's total only if it was fetched at or after this hour |
 
 Default `entities` (names created by `saj_h2_modbus` and Solcast):
@@ -86,7 +80,8 @@ Default `entities` (names created by `saj_h2_modbus` and Solcast):
 
 - **Actual**: the highest value of `pvToday` yesterday (from HA history, from 00:10 to midnight, because the counter resets just after midnight).
 - **Forecast**: the value of `forecastToday` at `forecastMorningHour` yesterday (from HA history).
-- **SAJ app** (only with `sajCloud`): the helper asks the SAJ cloud for today's totals once an hour and keeps the last answer per day in `.saj-cloud-cache.json` in the module folder. The next day, that day's last answer is shown if it was fetched at or after `sajFinalHour`. So the SAJ figure first appears the day after installing.
+- **SAJ app**: SAJ's own daily PV total, read from HA (`entities.sajCloudToday`, default `sensor.saj_cloud_energy_today`, written hourly 06-22 by the pyscript `saj_cloud.py` in HA). Yesterday's last value counts if it was fetched at or after `sajFinalHour`. The module no longer logs in to SAJ itself (2026-12-18); the old `.saj-cloud-cache.json` is only read as a fallback.
+- **VPP**: with `entities.vppDispatch` (default `sensor.synergy_vpp_dispatch`, same pyscript), a red "VPP until 18:05" line under the grid figure during a Synergy event, amber "VPP 15:58-18:05" if announced ahead.
 
 ## Testing without MagicMirror
 
