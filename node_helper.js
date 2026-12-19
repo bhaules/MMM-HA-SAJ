@@ -176,17 +176,15 @@ module.exports = NodeHelper.create({
 		const fv = (fh[e.forecastToday] || []).map((p) => p.v).filter((v) => v !== null);
 		const forecast = fv.length ? fv[0] : null;
 
-		// SAJ's own figure for yesterday: HA's sensor from the pyscript saj_cloud.py (SAJ cloud, hourly 06-22).
-		// Only counts if it was fetched after the sun went down. Before 2026-12-18 the module polled SAJ
-		// itself and kept a cache file: still read as a fallback for those days.
+		// SAJ's own figure for yesterday: HA's sensor from the pyscript saj_cloud.py (SAJ cloud, hourly 06-22,
+		// last read 21:58). Use yesterday's last value: history only shows changes, and the figure stops
+		// changing once the sun is down (e.g. last change 19:02), so its time says nothing about the last read.
+		// Before 2026-12-18 the module polled SAJ itself and kept a cache file: still read as a fallback.
 		let saj = null;
 		if (e.sajCloudToday) {
-			const finalAt = new Date(yStart);
-			finalAt.setHours(this.config.sajFinalHour, 0, 0, 0);
 			const sh = await this.haHistory([e.sajCloudToday], from, todayMidnight);
 			const pts = (sh[e.sajCloudToday] || []).filter((p) => p.v !== null);
-			const last = pts.length ? pts[pts.length - 1] : null;
-			if (last && last.t >= finalAt.getTime()) saj = last.v;
+			if (pts.length) saj = pts[pts.length - 1].v;
 		}
 		if (saj === null) {
 			const sajY = readCache()[dayKey(yStart)];
