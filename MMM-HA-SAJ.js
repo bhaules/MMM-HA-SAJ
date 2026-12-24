@@ -25,6 +25,8 @@ Module.register("MMM-HA-SAJ", {
 			calibrationPending: "input_boolean.equalization_pending",
 			// From HA's pyscript saj_cloud.py (SAJ cloud): Synergy VPP event and SAJ's own daily totals
 			vppDispatch: "sensor.synergy_vpp_dispatch",
+			// HA's own guess from the power flow (VPP event detector), used when SAJ doesn't confirm the event
+			vppDetector: "input_boolean.battery_vpp_event",
 			sajCloudToday: "sensor.saj_cloud_energy_today"
 		},
 		invertBatteryPower: false,
@@ -161,10 +163,13 @@ Module.register("MMM-HA-SAJ", {
 		return g;
 	},
 
-	// Synergy VPP event (SAJ cloud via HA): "VPP until 18:05" while on, "VPP 15:58-18:05" when announced ahead
+	// Synergy VPP event. From SAJ's schedule (via HA): "VPP until 18:05" while on, "VPP 15:58-18:05" when announced
+	// ahead. Only guessed by HA from the power flow: "Likely VPP" + "since ~16:55" (lighter, italic).
 	vppDom (vpp) {
-		if (!vpp || isNaN(vpp.end)) return "";
+		if (!vpp) return "";
 		const hm = (t) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+		if (vpp.state === "likely") return `<div class="hasaj-vpp hasaj-vpp-likely">Likely VPP<br>since ~${hm(vpp.start)}</div>`;
+		if (isNaN(vpp.end)) return "";
 		if (vpp.state === "active") return `<div class="hasaj-vpp">VPP until ${hm(vpp.end)}</div>`;
 		return `<div class="hasaj-vpp hasaj-vpp-soon">VPP ${hm(vpp.start)}-${hm(vpp.end)}</div>`;
 	},

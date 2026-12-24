@@ -104,7 +104,7 @@ module.exports = NodeHelper.create({
 			"pvToday", "loadToday", "importToday", "exportToday", "batChargeToday", "batDischargeToday",
 			"chargeLimit", "hotDayMax", "forecastTomorrow"];
 		const flags = ["hotDay", "calibration", "calibrationPending"];
-		const st = await this.haStates(keys.concat(flags, ["vppDispatch"]).map((k) => e[k]));
+		const st = await this.haStates(keys.concat(flags, ["vppDispatch", "vppDetector"]).map((k) => e[k]));
 		const v = {};
 		for (const k of keys) v[k] = e[k] && st[e[k]] ? num(st[e[k]].state) : null;
 		const on = (k) => !!(e[k] && st[e[k]] && st[e[k]].state === "on");
@@ -120,6 +120,14 @@ module.exports = NodeHelper.create({
 		v.vpp = vpp && (vpp.state === "active" || vpp.state === "upcoming")
 			? { state: vpp.state, start: Date.parse(vpp.attributes.start), end: Date.parse(vpp.attributes.end), exportW: vpp.attributes.export_w }
 			: null;
+		// Not confirmed by SAJ, but HA's detector sees the battery feeding the grid: "likely" (it switches on
+		// after 5 min of flow). Left out when SAJ's own event has just ended (detector stays on ~15 min longer).
+		const det = e.vppDetector && st[e.vppDetector];
+		if (det && det.state === "on" && !(vpp && vpp.state === "active")) {
+			const since = Date.parse(det.last_changed);
+			const justEnded = vpp && vpp.state === "none" && Date.parse(vpp.last_changed) > since;
+			if (!justEnded) v.vpp = { state: "likely", start: since - 5 * 60 * 1000, end: NaN };
+		}
 		if (this.config.invertBatteryPower && v.batteryPower !== null) v.batteryPower = -v.batteryPower;
 		if (this.config.invertGridPower && v.gridPower !== null) v.gridPower = -v.gridPower;
 		const pvState = st[e.pvPower];
