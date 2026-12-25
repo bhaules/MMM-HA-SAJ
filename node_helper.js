@@ -98,13 +98,36 @@ module.exports = NodeHelper.create({
 		return out;
 	},
 
+	/* When a "likely" event's power flow stopped (ms), or null while it runs. From HA history, so it survives
+	   a restart. Below 300 W counts as stopped (the detector's own limit), after 2 min so a dip doesn't show. */
+	async vppFlowEnd (st, since, now = Date.now()) {
+		const e = this.config.entities;
+		const LIMIT = 300;
+		const ids = [e.vppFlowOut, e.vppFlowIn].filter((id) => id && st[id]);
+		const values = ids.map((id) => num(st[id].state));
+		if (!ids.length || values.some((x) => x === null || x >= LIMIT)) return null;
+		try {
+			const hist = await this.haHistory(ids, new Date(since), new Date(now));
+			let end = null;
+			for (const id of ids) {
+				const pts = hist[id] || [];
+				let i = pts.length - 1;
+				while (i >= 0 && !(pts[i].v >= LIMIT)) i--;
+				if (i >= 0 && i < pts.length - 1) end = Math.max(end || 0, pts[i + 1].t);
+			}
+			return end && now - end >= 2 * 60 * 1000 ? end : null;
+		} catch (err) {
+			return null;
+		}
+	},
+
 	async updateLive () {
 		const e = this.config.entities;
 		const keys = ["pvPower", "loadPower", "batteryPower", "batterySoc", "gridPower",
 			"pvToday", "loadToday", "importToday", "exportToday", "batChargeToday", "batDischargeToday",
 			"chargeLimit", "hotDayMax", "forecastTomorrow"];
 		const flags = ["hotDay", "calibration", "calibrationPending"];
-		const st = await this.haStates(keys.concat(flags, ["vppDispatch", "vppDetector"]).map((k) => e[k]));
+		const st = await this.haStates(keys.concat(flags, ["vppDispatch", "vppDetector", "vppFlowOut", "vppFlowIn"]).map((k) => e[k]));
 		const v = {};
 		for (const k of keys) v[k] = e[k] && st[e[k]] ? num(st[e[k]].state) : null;
 		const on = (k) => !!(e[k] && st[e[k]] && st[e[k]].state === "on");
@@ -126,7 +149,7 @@ module.exports = NodeHelper.create({
 		if (det && det.state === "on" && !(vpp && vpp.state === "active")) {
 			const since = Date.parse(det.last_changed);
 			const justEnded = vpp && vpp.state === "none" && Date.parse(vpp.last_changed) > since;
-			if (!justEnded) v.vpp = { state: "likely", start: since - 5 * 60 * 1000, end: NaN };
+			if (!justEnded) v.vpp = { state: "likely", start: since - 5 * 60 * 1000, end: await this.vppFlowEnd(st, since) };
 		}
 		if (this.config.invertBatteryPower && v.batteryPower !== null) v.batteryPower = -v.batteryPower;
 		if (this.config.invertGridPower && v.gridPower !== null) v.gridPower = -v.gridPower;

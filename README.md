@@ -81,7 +81,7 @@ Default `entities` (names created by `saj_h2_modbus` and Solcast):
 - **Actual**: the highest value of `pvToday` yesterday (from HA history, from 00:10 to midnight, because the counter resets just after midnight).
 - **Forecast**: the value of `forecastToday` at `forecastMorningHour` yesterday (from HA history).
 - **SAJ app**: SAJ's own daily PV total, read from HA (`entities.sajCloudToday`, default `sensor.saj_cloud_energy_today`, written hourly 06-22 by the pyscript `saj_cloud.py` in HA). Yesterday's last value counts if it was fetched at or after `sajFinalHour`. The module no longer logs in to SAJ itself (2026-12-18); the old `.saj-cloud-cache.json` is only read as a fallback.
-- **VPP**: with `entities.vppDispatch` (default `sensor.synergy_vpp_dispatch`, same pyscript), a red "VPP until 18:05" line under the grid figure during a Synergy event, amber "VPP 15:58-18:05" if announced ahead. If SAJ doesn't confirm an event but `entities.vppDetector` (default `input_boolean.battery_vpp_event`, HA's detector based on the power flow) is on: a lighter italic "Likely VPP / since ~16:55" (its switch-on time minus the 5 min it waits).
+- **VPP**: with `entities.vppDispatch` (default `sensor.synergy_vpp_dispatch`, same pyscript), a red "VPP until 18:05" line under the grid figure during a Synergy event, amber "VPP 15:58-18:05" if announced ahead. If SAJ doesn't confirm an event but `entities.vppDetector` (default `input_boolean.battery_vpp_event`, HA's detector based on the power flow) is on: a lighter italic "Likely VPP / since ~16:55" (its switch-on time minus the 5 min it waits), then "ended ~20:10" once `vppFlowOut`/`vppFlowIn` have been below 300 W for 2 min, until the detector switches off.
 
 ## Testing without MagicMirror
 
